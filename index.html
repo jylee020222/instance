@@ -120,6 +120,25 @@
       // 부유 기준 높이 설정 (평면 y = 0 기준 1.0 위)
       const FLOAT_BASE_HEIGHT = 1.0;
 
+      // 캐릭터 바로 아래 바닥 그림자용 부드러운 방사형 그라데이션 텍스처
+      let shadowBlobTexture = null;
+
+      function getShadowBlobTexture() {
+        if (shadowBlobTexture) return shadowBlobTexture;
+        const canvas = document.createElement("canvas");
+        canvas.width = 128;
+        canvas.height = 128;
+        const ctx = canvas.getContext("2d");
+        const grad = ctx.createRadialGradient(64, 64, 4, 64, 64, 60);
+        grad.addColorStop(0, "rgba(65, 62, 115, 0.34)");
+        grad.addColorStop(0.55, "rgba(65, 62, 115, 0.14)");
+        grad.addColorStop(1, "rgba(65, 62, 115, 0.0)");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, 128, 128);
+        shadowBlobTexture = new THREE.CanvasTexture(canvas);
+        return shadowBlobTexture;
+      }
+
       // =========================================================================
       // [GitHub 같은 폴더 GLB 파일명 설정]
       // 1) 아래 'filename1.glb' ~ 'filename5.glb' 부분을 실제 올린 파일명으로 수정하세요.
@@ -576,6 +595,23 @@
           // 높이 1.0 기준 미세한 상하 부유 애니메이션
           ent.group.position.y =
             FLOAT_BASE_HEIGHT + Math.sin(elapsed * 1.6 + ent.bobPhase) * 0.14;
+
+          // 캐릭터 바로 아래 바닥 그림자 위치 및 부유 높이에 따른 미세 크기·투명도 동기화
+          if (ent.shadowMesh) {
+            ent.shadowMesh.position.x = ent.group.position.x;
+            ent.shadowMesh.position.z = ent.group.position.z;
+            const heightRatio =
+              FLOAT_BASE_HEIGHT / Math.max(0.4, ent.group.position.y);
+            const scale =
+              ent.shadowBaseScale *
+              THREE.MathUtils.lerp(0.85, 1.08, heightRatio);
+            ent.shadowMesh.scale.set(scale, scale, 1);
+            ent.shadowMesh.material.opacity = THREE.MathUtils.clamp(
+              0.85 * heightRatio,
+              0.45,
+              0.95,
+            );
+          }
         }
 
         // 3. 개체 간 평균 거리가 개체 크기의 12배를 넘지 않도록 군집 응집 보정 (선택된 개체는 제자리 유지)
@@ -933,6 +969,21 @@
               group.position.set(spawnPos.x, FLOAT_BASE_HEIGHT, spawnPos.z);
               scene.add(group);
 
+              // 캐릭터 바로 아래 바닥 평면(y = 0.02)에 부드러운 그림자 생성
+              const shadowBaseScale = Math.max(1.4, radius * 2.2);
+              const shadowGeo = new THREE.PlaneGeometry(1, 1);
+              const shadowMat = new THREE.MeshBasicMaterial({
+                map: getShadowBlobTexture(),
+                transparent: true,
+                depthWrite: false,
+                opacity: 0.85,
+              });
+              const shadowMesh = new THREE.Mesh(shadowGeo, shadowMat);
+              shadowMesh.rotation.x = -Math.PI / 2;
+              shadowMesh.position.set(spawnPos.x, 0.02, spawnPos.z);
+              shadowMesh.scale.set(shadowBaseScale, shadowBaseScale, 1);
+              scene.add(shadowMesh);
+
               // 각 개체별 독립적인 이동 방향(0 ~ 2π), 속도(0 ~ 2.0), 부유 위상 설정
               const initialYaw = Math.random() * Math.PI * 2;
               group.rotation.y = initialYaw;
@@ -940,6 +991,8 @@
               const initialSpeed = Math.random() * 2.0;
               const entity = {
                 group: group,
+                shadowMesh: shadowMesh,
+                shadowBaseScale: shadowBaseScale,
                 radius: radius,
                 height: size.y,
                 currentYaw: initialYaw,
