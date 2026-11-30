@@ -836,33 +836,50 @@
 
         validNames.forEach((fileName) => {
           const cleanName = fileName.replace(/^\.?\//, "");
-          const encodedPath =
-            "./" + cleanName.split("/").map(encodeURIComponent).join("/");
+          // Mac 한글 자소 분리(NFD), 표준(NFC), 대문자 확장자(.GLB) 후보 경로를 순차 탐색
+          const nfcName = cleanName.normalize("NFC");
+          const nfdName = cleanName.normalize("NFD");
+          const upperExtName = nfcName.replace(/\.glb$/i, ".GLB");
+          const candidates = Array.from(
+            new Set([nfcName, nfdName, upperExtName]),
+          );
 
-          loadGLBFromUrl(
-            encodedPath,
-            false,
-            () => {
-              finishedCount++;
-              if (
-                finishedCount === validNames.length &&
-                failedNames.length > 0
-              ) {
-                showStatusMessage(
-                  `❌ 다음 GLB 파일을 불러오지 못했습니다 (파일명·대소문자·같은 폴더 위치를 확인해 주세요):<br><b>${failedNames.join(", ")}</b>`,
-                );
-              }
-            },
-            () => {
+          const tryNextCandidate = (idx) => {
+            if (idx >= candidates.length) {
               finishedCount++;
               failedNames.push(cleanName);
               if (finishedCount === validNames.length) {
                 showStatusMessage(
-                  `❌ 다음 GLB 파일을 불러오지 못했습니다 (파일명·대소문자·같은 폴더 위치를 확인해 주세요):<br><b>${failedNames.join(", ")}</b>`,
+                  `❌ 다음 GLB 파일을 불러오지 못했습니다 (파일명·위치 확인 필요):<br><b>${failedNames.join(", ")}</b>`,
                 );
               }
-            },
-          );
+              return;
+            }
+
+            const encodedPath =
+              "./" +
+              candidates[idx].split("/").map(encodeURIComponent).join("/");
+            loadGLBFromUrl(
+              encodedPath,
+              false,
+              () => {
+                finishedCount++;
+                if (
+                  finishedCount === validNames.length &&
+                  failedNames.length > 0
+                ) {
+                  showStatusMessage(
+                    `❌ 다음 GLB 파일을 불러오지 못했습니다 (파일명·위치 확인 필요):<br><b>${failedNames.join(", ")}</b>`,
+                  );
+                }
+              },
+              () => {
+                tryNextCandidate(idx + 1);
+              },
+            );
+          };
+
+          tryNextCandidate(0);
         });
       }
 
