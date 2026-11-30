@@ -856,9 +856,13 @@
               return;
             }
 
-            const encodedPath =
-              "./" +
-              candidates[idx].split("/").map(encodeURIComponent).join("/");
+            const encodedPath = new URL(
+              candidates[idx].split("/").map(encodeURIComponent).join("/"),
+              window.location.href.endsWith("/") ||
+                window.location.pathname.includes(".")
+                ? window.location.href
+                : window.location.href + "/",
+            ).href;
             loadGLBFromUrl(
               encodedPath,
               false,
@@ -906,6 +910,17 @@
               const box = new THREE.Box3().setFromObject(model);
               const center = box.getCenter(new THREE.Vector3());
               const size = box.getSize(new THREE.Vector3());
+              const maxDim = Math.max(size.x, size.y, size.z);
+
+              // 모델이 너무 작거나(0.1 미만) 너무 클 경우(50 초과) 화면에 잘 보이도록 적절한 크기로 자동 보정
+              if (maxDim > 0 && (maxDim < 0.2 || maxDim > 40)) {
+                const targetSize = maxDim < 0.2 ? 2.5 : 8.0;
+                const autoScale = targetSize / maxDim;
+                model.scale.multiplyScalar(autoScale);
+                box.setFromObject(model);
+                box.getCenter(center);
+                box.getSize(size);
+              }
 
               model.position.x -= center.x;
               model.position.z -= center.z;
